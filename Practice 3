@@ -1,0 +1,87 @@
+Part A
+CREATE TABLE StudentEnrollments (
+    student_id INT PRIMARY KEY,
+    student_name VARCHAR(100),
+    course_id VARCHAR(10),
+    enrollment_date DATE
+);
+
+INSERT INTO StudentEnrollments VALUES
+(1, 'Ashish', 'CSE101', '2024-06-01'),
+(2, 'Smaran', 'CSE102', '2024-06-01'),
+(3, 'Vaibhav', 'CSE103', '2024-06-01');
+-- User A
+START TRANSACTION;
+
+-- Step 1: Lock first row (Ashish)
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-07-01'
+WHERE student_id = 1;
+-- (Row 1 is now locked by User A)
+
+-- Wait a few seconds (don't COMMIT yet)
+-- Then try to lock Row 2
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-07-01'
+WHERE student_id = 2;
+-- User B
+START TRANSACTION;
+
+-- Step 1: Lock second row first (opposite order)
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-07-05'
+WHERE student_id = 2;
+-- (Row 2 is now locked by User B)
+
+-- Wait a few seconds (don't COMMIT yet)
+-- Then try to lock Row 1
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-07-05'
+WHERE student_id = 1;
+
+
+PART B
+-- Set isolation level to REPEATABLE READ (snapshot)
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION;
+
+-- Read the row (snapshot taken here)
+SELECT * FROM StudentEnrollments WHERE student_id = 1;
+-- Suppose output shows: enrollment_date = 2024-06-01
+
+-- Keep transaction open, do not commit yet
+START TRANSACTION;
+
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-07-10'
+WHERE student_id = 1;
+
+COMMIT;
+-- Still sees the OLD snapshot
+SELECT * FROM StudentEnrollments WHERE student_id = 1;
+-- Output: enrollment_date = 2024-06-01
+
+COMMIT;
+
+-- After commit, a new SELECT would show 2024-07-10
+
+
+
+PART C
+-- Session 1 (Writer)
+START TRANSACTION;
+SELECT * FROM StudentEnrollments WHERE student_id = 1 FOR UPDATE;
+
+-- Session 2 (Reader)
+SELECT * FROM StudentEnrollments WHERE student_id = 1;
+-- This will BLOCK until Session 1 commits!
+-- Session 1 (Writer)
+START TRANSACTION;
+UPDATE StudentEnrollments SET enrollment_date = '2024-07-20'
+WHERE student_id = 1;
+
+-- Session 2 (Reader - snapshot read)
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION;
+SELECT * FROM StudentEnrollments WHERE student_id = 1;
+-- Immediately returns OLD value, no blocking
